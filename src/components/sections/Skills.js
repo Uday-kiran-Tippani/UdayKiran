@@ -1,8 +1,122 @@
 import { useRef, useState } from 'react';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import SectionWrapper from '@/components/SectionWrapper';
 import { useLanguage } from '@/context/LanguageContext';
 import { FiLayout, FiDatabase, FiPenTool, FiTerminal, FiCode, FiLayers } from 'react-icons/fi';
+import { FaReact, FaPython, FaJava, FaGitAlt, FaRobot, FaCode } from 'react-icons/fa';
+import {
+  SiHtml5, SiCss3, SiJavascript, SiBootstrap, SiMysql,
+  SiSupabase, SiFirebase, SiCloudflare, SiOpenai, SiGoogle,
+  SiAnthropic, SiGooglegemini, SiZapier,
+} from 'react-icons/si';
+
+const marqueeLeft = keyframes`
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+`;
+
+const marqueeRight = keyframes`
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+`;
+
+const MarqueeOuter = styled.div`
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.5rem 0;
+  margin: ${({ $pos }) => ($pos === 'top' ? '0 0 2rem' : '2.25rem 0 0')};
+  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+
+  &:hover .marquee-track {
+    animation-play-state: paused;
+  }
+`;
+
+const MarqueeTrack = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: max-content;
+  will-change: transform;
+  animation: ${({ $dir }) => ($dir === 'right' ? marqueeRight : marqueeLeft)} ${({ $dur }) => $dur || '28s'} linear infinite;
+`;
+
+const SkillChip = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.62rem 1.1rem;
+  border-radius: 9999px;
+  background: ${({ theme }) => theme.colors.glass};
+  border: 1px solid ${({ theme }) => theme.colors.glassBorder};
+  backdrop-filter: blur(12px);
+  box-shadow: ${({ theme }) => theme.colors.shadow};
+  white-space: nowrap;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+
+  svg {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+    color: ${({ $color }) => $color};
+  }
+
+  span {
+    font-family: ${({ theme }) => theme.fonts.heading};
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  &:hover {
+    transform: translateY(-2px) scale(1.04);
+    border-color: ${({ $color }) => $color};
+    box-shadow: 0 8px 24px ${({ $color }) => $color}33;
+  }
+`;
+
+const TOP_SKILLS = [
+  { name: 'Python', icon: FaPython, color: '#3776AB' },
+  { name: 'HTML5', icon: SiHtml5, color: '#E34F26' },
+  { name: 'CSS3', icon: SiCss3, color: '#1572B6' },
+  { name: 'JavaScript', icon: SiJavascript, color: '#EAB308' },
+  { name: 'React', icon: FaReact, color: '#06B6D4' },
+  { name: 'Bootstrap', icon: SiBootstrap, color: '#7952B3' },
+  { name: 'Java', icon: FaJava, color: '#ED8B00' },
+  { name: 'C', icon: FaCode, color: '#64748B' },
+  { name: 'SQL', icon: FiDatabase, color: '#0EA5E9' },
+  { name: 'MySQL', icon: SiMysql, color: '#4479A1' },
+];
+
+const BOTTOM_SKILLS = [
+  { name: 'Supabase', icon: SiSupabase, color: '#3ECF8E' },
+  { name: 'Firebase', icon: SiFirebase, color: '#F59E0B' },
+  { name: 'Cloudflare', icon: SiCloudflare, color: '#F38020' },
+  { name: 'Git', icon: FaGitAlt, color: '#F05032' },
+  { name: 'ChatGPT', icon: SiOpenai, color: '#10A37F' },
+  { name: 'Claude', icon: SiAnthropic, color: '#D97757' },
+  { name: 'Gemini', icon: SiGooglegemini, color: '#4285F4' },
+  { name: 'AI Studio', icon: SiGoogle, color: '#34A853' },
+  { name: 'Agentic AI', icon: FaRobot, color: '#10B981' },
+  { name: 'Activepieces', icon: SiZapier, color: '#818CF8' },
+];
+
+const SkillsMarquee = ({ items, direction = 'left', duration = '28s', position = 'top' }) => (
+  <MarqueeOuter $pos={position} aria-hidden="true">
+    <MarqueeTrack className="marquee-track" $dir={direction} $dur={duration}>
+      {[...items, ...items].map((skill, idx) => {
+        const Icon = skill.icon;
+        return (
+          <SkillChip key={`${skill.name}-${idx}`} $color={skill.color}>
+            <Icon />
+            <span>{skill.name}</span>
+          </SkillChip>
+        );
+      })}
+    </MarqueeTrack>
+  </MarqueeOuter>
+);
 
 const BentoGrid = styled.div`
   display: grid;
@@ -256,6 +370,9 @@ export default function Skills() {
 
   return (
     <SectionWrapper id="skills" label={t('skills.label')} title={t('skills.title')} description={t('skills.description')}>
+      {/* Top Skill Icons Marquee (Right -> Left) */}
+      <SkillsMarquee items={TOP_SKILLS} direction="left" duration="28s" position="top" />
+
       <BentoGrid>
         
         {/* 1. Frontend Engineering (Spans 2 columns) */}
@@ -363,6 +480,9 @@ export default function Skills() {
         </BentoCard>
 
       </BentoGrid>
+
+      {/* Bottom Skill Icons Marquee (Left -> Right) */}
+      <SkillsMarquee items={BOTTOM_SKILLS} direction="right" duration="32s" position="bottom" />
     </SectionWrapper>
   );
 }
