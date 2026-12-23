@@ -28,7 +28,70 @@ async function sendResendEmail(apiKey, payload) {
 export async function POST(req) {
   try {
     const body = await req.json();
-    const { name, email, message, topic } = body || {};
+    const { name, email, message, topic, 'cf-turnstile-response': turnstileToken } = body || {};
+
+    // Canonical server-side Cloudflare Turnstile verification (fail closed)
+    const turnstileSecret = process.env.TURNSTILE_SECRET;
+    const expectedAction = 'contact';
+    const expectedHostnames = new Set(
+      (process.env.TURNSTILE_HOSTNAMES ?? 'udaykirantippani.pages.dev')
+        .split(',')
+        .map((h) => h.trim())
+        .filter(Boolean)
+    );
+
+    if (
+      !turnstileSecret ||
+      typeof turnstileToken !== 'string' ||
+      turnstileToken.length === 0 ||
+      turnstileToken.length > 2048 ||
+      expectedHostnames.size === 0
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Please complete the human verification check and try again.' },
+        { status: 403 }
+      );
+    }
+
+    const clientIp =
+      req.headers.get('cf-connecting-ip') ||
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      '';
+
+    let verifyResult;
+    try {
+      const verifyBody = new URLSearchParams({
+        secret: turnstileSecret,
+        response: turnstileToken,
+      });
+      if (clientIp) verifyBody.set('remoteip', clientIp);
+
+      const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10000),
+        body: verifyBody,
+      });
+      if (!verifyRes.ok) throw new Error(`siteverify ${verifyRes.status}`);
+      verifyResult = await verifyRes.json();
+    } catch (err) {
+      console.error('Turnstile siteverify error:', err);
+      return NextResponse.json(
+        { success: false, error: 'Verification service unavailable. Please try again.' },
+        { status: 403 }
+      );
+    }
+
+    if (
+      !verifyResult?.success ||
+      verifyResult.action !== expectedAction ||
+      !expectedHostnames.has(verifyResult.hostname)
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Human verification failed. Please refresh the check and try again.' },
+        { status: 403 }
+      );
+    }
 
     if (!name || typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ success: false, error: 'Name is required' }, { status: 400 });

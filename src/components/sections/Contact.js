@@ -1,9 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { useLanguage } from '@/context/LanguageContext';
+import { useTheme } from '@/context/ThemeContext';
 import { FaGithub, FaLinkedinIn, FaInstagram } from 'react-icons/fa';
 import LiquidMetalButton from '@/components/LiquidMetalButton';
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAAAG94YoCAlyutFHDD';
 
 // Background SVGs
 const NoiseOverlay = styled.div`
@@ -381,6 +384,7 @@ const CONTACT_PHONE = '+91 63090 72470';
 
 export default function Contact() {
   const { t, isRTL } = useLanguage();
+  const { isDark } = useTheme();
   
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -390,6 +394,65 @@ export default function Contact() {
   const [status, setStatus] = useState('idle'); // idle, sending, success, error
   const [submitError, setSubmitError] = useState('');
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+
+  const turnstileRef = useRef(null);
+  const widgetIdRef = useRef(null);
+
+  useEffect(() => {
+    const renderWidget = () => {
+      if (!turnstileRef.current || !window.turnstile) return;
+      if (widgetIdRef.current !== null) {
+        try {
+          window.turnstile.remove(widgetIdRef.current);
+        } catch {}
+        widgetIdRef.current = null;
+      }
+      widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: 'contact',
+        theme: isDark ? 'dark' : 'light',
+        callback: (token) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      const existingScript = document.querySelector('script[data-turnstile="true"]');
+      if (!existingScript) {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.setAttribute('data-turnstile', 'true');
+        s.onload = renderWidget;
+        document.head.appendChild(s);
+      } else {
+        existingScript.addEventListener('load', renderWidget, { once: true });
+      }
+    }
+
+    return () => {
+      if (widgetIdRef.current !== null && window.turnstile) {
+        try {
+          window.turnstile.remove(widgetIdRef.current);
+        } catch {}
+        widgetIdRef.current = null;
+      }
+    };
+  }, [isDark]);
+
+  const resetTurnstile = () => {
+    setTurnstileToken('');
+    if (widgetIdRef.current !== null && window.turnstile) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {}
+    }
+  };
 
   // Compute step
   let step = 1;
@@ -411,6 +474,12 @@ export default function Contact() {
       return;
     }
     
+    if (!turnstileToken) {
+      setStatus('error');
+      setSubmitError('Please complete the Cloudflare security verification below.');
+      return;
+    }
+
     setStatus('sending');
     setSubmitError('');
 
@@ -423,6 +492,7 @@ export default function Contact() {
           email: email.trim(),
           message: message.trim(),
           topic: selectedChip || topics[0] || 'Freelance project',
+          'cf-turnstile-response': turnstileToken,
         }),
       });
 
@@ -430,6 +500,7 @@ export default function Contact() {
 
       if (res.ok && data.success) {
         setStatus('success');
+        resetTurnstile();
         setTimeout(() => {
           setStatus('idle');
           setName('');
@@ -440,11 +511,13 @@ export default function Contact() {
       } else {
         setStatus('error');
         setSubmitError(data.error || t('contact.errorSub') || 'Failed to send message.');
+        resetTurnstile();
       }
     } catch (err) {
       console.error('Contact submit error:', err);
       setStatus('error');
       setSubmitError(t('contact.errorSub') || 'Connection error. Please try again later.');
+      resetTurnstile();
     }
   };
 
@@ -609,6 +682,17 @@ export default function Contact() {
                 </CharCount>
               </FieldGroup>
             </FormGrid>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                margin: '0.25rem 0 1.1rem',
+                minHeight: '66px',
+              }}
+            >
+              <div ref={turnstileRef} />
+            </div>
 
             <LiquidMetalButton
               type="button"
