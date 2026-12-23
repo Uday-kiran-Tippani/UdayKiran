@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+export const runtime = 'edge';
+
 function escapeHtml(text) {
   if (!text) return '';
   return String(text)
