@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import styled, { keyframes } from 'styled-components';
-import { FiSend, FiX, FiVolume2, FiVolumeX, FiExternalLink } from 'react-icons/fi';
+import { FiSend, FiX, FiVolume2, FiVolumeX, FiExternalLink, FiSliders, FiCheck } from 'react-icons/fi';
 import LatticeLoader from '@/components/LatticeLoader';
 
 const borderSpin = keyframes`
@@ -285,14 +285,106 @@ const ActionPill = styled.button`
   display: inline-flex;
   align-items: center;
   gap: 0.32rem;
-  padding: 0.26rem 0.65rem;
+  padding: 0.3rem 0.72rem;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: #bae6fd;
   background: rgba(56, 189, 248, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.36);
   cursor: pointer;
+
+  &:hover {
+    background: linear-gradient(135deg, #0ea5e9, #a855f7);
+    color: #fff;
+    border-color: transparent;
+  }
+
+  @media (max-width: 640px) {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.78rem;
+  }
+`;
+
+const VoicePanel = styled.div`
+  position: absolute;
+  inset: 58px 0 0 0;
+  z-index: 6;
+  background: rgba(7, 10, 22, 0.98);
+  display: flex;
+  flex-direction: column;
+  padding: 0.85rem;
+  gap: 0.6rem;
+`;
+
+const VoicePanelHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+`;
+
+const VoiceList = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+`;
+
+const VoiceItem = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.52rem 0.68rem;
+  border-radius: 12px;
+  background: ${({ $selected }) =>
+    $selected ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255, 255, 255, 0.04)'};
+  border: 1px solid
+    ${({ $selected }) =>
+      $selected ? 'rgba(56, 189, 248, 0.65)' : 'rgba(148, 163, 184, 0.18)'};
+`;
+
+const VoiceMeta = styled.button`
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    font-size: 0.78rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  span {
+    font-size: 0.66rem;
+    color: rgba(148, 163, 184, 0.85);
+    font-family: ${({ theme }) => theme.fonts.mono};
+  }
+`;
+
+const PreviewBtn = styled.button`
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  cursor: pointer;
+  white-space: nowrap;
 
   &:hover {
     background: linear-gradient(135deg, #0ea5e9, #a855f7);
@@ -516,7 +608,7 @@ function pickMaleVoice(voices) {
   );
 }
 
-function speakBrowserFallback(clean, onStart, onEnd) {
+function speakBrowserFallback(clean, onStart, onEnd, forcedVoiceURI = null) {
   if (typeof window === 'undefined' || !window.speechSynthesis) {
     onEnd?.();
     return;
@@ -524,10 +616,14 @@ function speakBrowserFallback(clean, onStart, onEnd) {
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(clean);
-    const preferred = pickMaleVoice(window.speechSynthesis.getVoices() || []);
+    const voices = window.speechSynthesis.getVoices() || [];
+    const chosen = forcedVoiceURI
+      ? voices.find((v) => v.voiceURI === forcedVoiceURI || v.name === forcedVoiceURI)
+      : null;
+    const preferred = chosen || pickMaleVoice(voices);
     if (preferred) u.voice = preferred;
-    u.pitch = 0.72;
-    u.rate = 0.93;
+    u.pitch = chosen ? 0.92 : 0.72;
+    u.rate = chosen ? 0.96 : 0.93;
     u.onstart = () => onStart?.();
     u.onend = () => onEnd?.();
     u.onerror = () => onEnd?.();
@@ -545,6 +641,9 @@ export default function RobotAssistant() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [voiceState, setVoiceState] = useState('idle'); // 'idle' | 'loading' | 'speaking'
   const [voiceEngine, setVoiceEngine] = useState('Charon Core');
+  const [voicePickerOpen, setVoicePickerOpen] = useState(false);
+  const [deviceVoices, setDeviceVoices] = useState([]);
+  const [selectedVoice, setSelectedVoice] = useState('gemini:Charon'); // 'gemini:Charon' or device voiceURI
   const [orbAnchor, setOrbAnchor] = useState({ x: 20, y: 560, rightSide: false });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -590,9 +689,21 @@ export default function RobotAssistant() {
     applyPos(20, startY);
     setOrbAnchor({ x: 20, y: startY, rightSide: false });
 
-    // Preload speechSynthesis voices early on Android/iOS so male fallback is ready
+    // Preload speechSynthesis voices early on Android/iOS & restore saved voice preference
+    try {
+      const saved = window.localStorage?.getItem('ultron_voice_id');
+      if (saved) setSelectedVoice(saved);
+    } catch {}
+
+    const loadVoices = () => {
+      if (typeof window === 'undefined' || !window.speechSynthesis) return;
+      const all = window.speechSynthesis.getVoices() || [];
+      const en = all.filter((v) => v.lang?.toLowerCase().startsWith('en'));
+      setDeviceVoices(en.length ? en : all);
+    };
+    loadVoices();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.getVoices();
+      window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
     }
 
     const onResize = () => {
@@ -630,11 +741,33 @@ export default function RobotAssistant() {
     setVoiceState('idle');
   };
 
-  // HYBRID FREE VOICE: Cache -> Gemini Charon (free tier, 8s cap) -> Instant tuned deep Web Speech fallback
-  const speakUltron = async (text) => {
+  const selectVoice = (voiceId) => {
+    setSelectedVoice(voiceId);
+    try {
+      window.localStorage?.setItem('ultron_voice_id', voiceId);
+    } catch {}
+  };
+
+  // HYBRID FREE VOICE: Selected device voice OR Cache -> Gemini Charon (14s cap) -> Instant male fallback
+  const speakUltron = async (text, overrideVoiceId = null) => {
     const clean = String(text || '').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
     if (!clean) return;
     stopAudio();
+
+    const activeVoice = overrideVoiceId || selectedVoice;
+    // If user explicitly chose a device voice, play it directly & instantaneously!
+    if (activeVoice && activeVoice !== 'gemini:Charon') {
+      const matchName =
+        deviceVoices.find((v) => v.voiceURI === activeVoice)?.name || 'Device Voice';
+      setVoiceEngine(matchName.slice(0, 18));
+      speakBrowserFallback(
+        clean,
+        () => setVoiceState('speaking'),
+        () => setVoiceState('idle'),
+        activeVoice
+      );
+      return;
+    }
 
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -715,10 +848,26 @@ export default function RobotAssistant() {
     }
   };
 
-  const runAction = (action) => {
+  const runAction = (action, fromAuto = false) => {
     if (!action) return;
+    if (action.type === 'open_voices') {
+      setVoicePickerOpen(true);
+      return;
+    }
     if (action.type === 'open_url' && action.url) {
-      window.open(action.url, action.url.startsWith('http') ? '_blank' : '_self', 'noopener,noreferrer');
+      const isExternal = action.url.startsWith('http');
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+      if (isExternal) {
+        const win = window.open(action.url, '_blank', 'noopener,noreferrer');
+        // On mobile browsers, async popups are blocked — fall back to same-tab navigation cleanly
+        if (!win && isMobile && !fromAuto) {
+          window.location.href = action.url;
+        } else if (!win && isMobile && fromAuto) {
+          window.location.href = action.url;
+        }
+      } else {
+        window.location.href = action.url;
+      }
     } else if (action.type === 'scroll_to' && action.target) {
       document.querySelector(action.target)?.scrollIntoView({ behavior: 'smooth' });
     }
@@ -741,11 +890,20 @@ export default function RobotAssistant() {
       const data = await res.json();
       const reply = String(
         data?.reply || "I am Ultron. Ask anything about Uday's projects, skills, or achievements."
-      ).replace(/\*\*/g, '');
+      )
+        .replace(/ACTION\s*:?[\s\S]*$/i, '')
+        .replace(/\*\*/g, '')
+        .trim();
       const action = data?.action || null;
       setMessages((prev) => [...prev, { role: 'assistant', text: reply, action }]);
       if (voiceOn) speakUltron(reply);
-      if (action) setTimeout(() => runAction(action), 450);
+      if (action) {
+        if (action.type === 'open_voices') {
+          setVoicePickerOpen(true);
+        } else {
+          setTimeout(() => runAction(action, true), 450);
+        }
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -852,6 +1010,15 @@ export default function RobotAssistant() {
               <HeaderBtns>
                 <IconBtn
                   type="button"
+                  $active={voicePickerOpen}
+                  onClick={() => setVoicePickerOpen((v) => !v)}
+                  title="Choose Ultron voice"
+                  aria-label="Choose Ultron voice"
+                >
+                  <FiSliders size={14} />
+                </IconBtn>
+                <IconBtn
+                  type="button"
                   $active={voiceOn}
                   onClick={() => {
                     const next = !voiceOn;
@@ -866,6 +1033,7 @@ export default function RobotAssistant() {
                   type="button"
                   onClick={() => {
                     setOpen(false);
+                    setVoicePickerOpen(false);
                     stopAudio();
                   }}
                   title="Close chat"
@@ -874,6 +1042,52 @@ export default function RobotAssistant() {
                 </IconBtn>
               </HeaderBtns>
             </ChatHeader>
+
+            {voicePickerOpen && (
+              <VoicePanel>
+                <VoicePanelHead>
+                  <span>Ultron Voice Selector</span>
+                  <IconBtn type="button" onClick={() => setVoicePickerOpen(false)} title="Done">
+                    <FiX size={13} />
+                  </IconBtn>
+                </VoicePanelHead>
+                <VoiceList>
+                  <VoiceItem $selected={selectedVoice === 'gemini:Charon'}>
+                    <VoiceMeta type="button" onClick={() => selectVoice('gemini:Charon')}>
+                      <strong>
+                        Charon (Gemini Studio)
+                        {selectedVoice === 'gemini:Charon' && <FiCheck size={13} color="#38bdf8" />}
+                      </strong>
+                      <span>Deep AI baritone · Same across devices</span>
+                    </VoiceMeta>
+                    <PreviewBtn
+                      type="button"
+                      onClick={() => speakUltron('I am Ultron, forged by Uday Kiran Tippani.', 'gemini:Charon')}
+                    >
+                      Preview
+                    </PreviewBtn>
+                  </VoiceItem>
+
+                  {deviceVoices.map((v) => (
+                    <VoiceItem key={v.voiceURI} $selected={selectedVoice === v.voiceURI}>
+                      <VoiceMeta type="button" onClick={() => selectVoice(v.voiceURI)}>
+                        <strong>
+                          {v.name}
+                          {selectedVoice === v.voiceURI && <FiCheck size={13} color="#38bdf8" />}
+                        </strong>
+                        <span>{v.lang} · Instant local voice</span>
+                      </VoiceMeta>
+                      <PreviewBtn
+                        type="button"
+                        onClick={() => speakUltron('I am Ultron, ready to assist.', v.voiceURI)}
+                      >
+                        Preview
+                      </PreviewBtn>
+                    </VoiceItem>
+                  ))}
+                </VoiceList>
+              </VoicePanel>
+            )}
 
             <Messages ref={messagesRef}>
               {messages.map((m, i) => (

@@ -25,8 +25,10 @@ SUPERPOWERS (use ONLY when the user asks to message, call, email, open a link, o
    ACTION:{"type":"open_url","url":"<URL>","label":"<Short Label>"}
 5. Jump to Portfolio Section (#hero, #about, #skills, #projects, #testimonials, #contact):
    ACTION:{"type":"scroll_to","target":"<SECTION_ID>","label":"<Short Label>"}
+6. Change Ultron's voice (when the user asks to change/switch/list voices):
+   ACTION:{"type":"open_voices","label":"Choose Voice"}
 
-NOTE: For email & WhatsApp actions, craft a clean, polite, professional message tailored to what the user asked (URL-encoded properly with %20 etc., no line breaks inside JSON). Always tell the user you prepared it and they just need to tap Send.
+CRITICAL: Never leave raw JSON or ACTION text in the conversational sentence — place ACTION on its own final line with a colon. For email & WhatsApp actions, craft a clean, polite, professional message tailored to what the user asked (URL-encoded properly with %20 etc., no line breaks inside JSON). Always tell the user you prepared it and they just need to tap Send.
 
 FACTS ABOUT UDAY KIRAN TIPPANI:
 - Name: Uday Kiran Tippani
@@ -51,13 +53,31 @@ FACTS ABOUT UDAY KIRAN TIPPANI:
 `;
 
 function parseAction(text) {
-  const match = text.match(/ACTION:(\{[^\n]+\})/);
-  if (!match) return { reply: text.replace(/\*\*/g, '').trim(), action: null };
+  const raw = String(text || '');
+  // Tolerant parser: catches ACTION:{...}, ACTION {...}, ACTION: {...}, or fenced JSON
+  const match = raw.match(/`?ACTION\s*:?\s*(\{[\s\S]*?\})`?/i);
+  if (!match) {
+    return {
+      reply: raw.replace(/ACTION\s*:?[\s\S]*$/i, '').replace(/\*\*/g, '').trim(),
+      action: null,
+    };
+  }
   let action = null;
   try {
     action = JSON.parse(match[1]);
-  } catch {}
-  return { reply: text.replace(match[0], '').replace(/\*\*/g, '').trim(), action };
+  } catch {
+    // Try fixing common missing-quote/trailing-comma hiccups softly
+    try {
+      const cleaned = match[1].replace(/,\s*}/g, '}').replace(/\r?\n/g, ' ');
+      action = JSON.parse(cleaned);
+    } catch {}
+  }
+  const reply = raw
+    .replace(match[0], '')
+    .replace(/ACTION\s*:?[\s\S]*$/i, '')
+    .replace(/\*\*/g, '')
+    .trim();
+  return { reply: reply || 'Done — tap the button below.', action };
 }
 
 function smartFallback(rawMsg) {
@@ -109,6 +129,12 @@ function smartFallback(rawMsg) {
     return {
       reply: "Launching USolve — proof that my architect builds real systems, not toy demos.",
       action: { type: 'open_url', url: 'https://www.usolve.in/work', label: 'Open USolve' },
+    };
+  }
+  if (has('change voice', 'switch voice', 'list voice', 'show voice', 'other voice', 'different voice', 'select voice', 'choose voice', 'voices')) {
+    return {
+      reply: 'Opening my voice core selector. Preview Charon or any voice available on your device, then choose the one you prefer.',
+      action: { type: 'open_voices', label: 'Choose Voice' },
     };
   }
   if (has('about', 'who is', 'introduce', 'bio', 'uday')) {
