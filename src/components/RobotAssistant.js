@@ -502,6 +502,20 @@ const TOOLTIPS = [
   'Hybrid Free Voice',
 ];
 
+function pickMaleVoice(voices) {
+  if (!voices || !voices.length) return null;
+  const isFemale = /samantha|victoria|karen|moira|tessa|fiona|veena|zira|hazel|susan|aria|jenny|natasha|kate|serena|female|en-us-x-sfg|en-us-x-tpc|en-us-x-iol|en-us-x-iob|en-gb-x-gba|en-gb-x-gbc|en-in-x-enc|en-in-x-ena/i;
+  const isMale = /david|daniel|mark|george|alex|aaron|arthur|fred|gordon|rishi|oliver|thomas|lee|google uk english male|en-us-x-tpd|en-us-x-iom|en-us-x-iog|en-gb-x-gbd|en-gb-x-gbg|en-gb-x-rjs|en-in-x-ene|en-in-x-end|en-au-x-aub|male/i;
+
+  const en = voices.filter((v) => v.lang?.toLowerCase().startsWith('en'));
+  return (
+    en.find((v) => isMale.test(`${v.name} ${v.voiceURI}`) && !isFemale.test(`${v.name} ${v.voiceURI}`)) ||
+    en.find((v) => !isFemale.test(`${v.name} ${v.voiceURI}`)) ||
+    en[0] ||
+    null
+  );
+}
+
 function speakBrowserFallback(clean, onStart, onEnd) {
   if (typeof window === 'undefined' || !window.speechSynthesis) {
     onEnd?.();
@@ -510,14 +524,10 @@ function speakBrowserFallback(clean, onStart, onEnd) {
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(clean);
-    const voices = window.speechSynthesis.getVoices() || [];
-    const preferred =
-      voices.find((v) => /david|daniel|mark|george|alex|google uk english male/i.test(v.name) && v.lang.startsWith('en')) ||
-      voices.find((v) => /male/i.test(v.name) && v.lang.startsWith('en')) ||
-      voices.find((v) => v.lang.startsWith('en'));
+    const preferred = pickMaleVoice(window.speechSynthesis.getVoices() || []);
     if (preferred) u.voice = preferred;
-    u.pitch = 0.78;
-    u.rate = 0.94;
+    u.pitch = 0.72;
+    u.rate = 0.93;
     u.onstart = () => onStart?.();
     u.onend = () => onEnd?.();
     u.onerror = () => onEnd?.();
@@ -580,6 +590,11 @@ export default function RobotAssistant() {
     applyPos(20, startY);
     setOrbAnchor({ x: 20, y: startY, rightSide: false });
 
+    // Preload speechSynthesis voices early on Android/iOS so male fallback is ready
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.getVoices();
+    }
+
     const onResize = () => {
       const nx = Math.max(8, Math.min(window.innerWidth - 72, posRef.current.x));
       const ny = Math.max(80, Math.min(window.innerHeight - 76, posRef.current.y));
@@ -633,7 +648,7 @@ export default function RobotAssistant() {
       if (!arrayBuf) {
         setVoiceState('loading');
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 8000);
+        const tid = setTimeout(() => controller.abort(), 14000);
         try {
           const res = await fetch('/api/tts', {
             method: 'POST',
