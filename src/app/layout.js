@@ -74,10 +74,10 @@ export const metadata = {
         type: 'website',
         images: [
             {
-                url: '/images/og-banner.png',
+                url: '/images/og-banner.jpg',
                 width: 1200,
                 height: 630,
-                alt: 'Uday Kiran Tippani — Software Developer | AI & Automation Portfolio',
+                alt: 'Uday Kiran Tippani — Dream · Discipline · Success',
             },
         ],
     },
@@ -86,9 +86,15 @@ export const metadata = {
         title: 'Uday Kiran Tippani — Software Developer | AI & Automation',
         description:
             'Interactive 3D portfolio of Uday Kiran Tippani showcasing live web platforms, AI workflows, and credentials.',
-        images: ['/images/og-banner.png'],
+        images: ['/images/og-banner.jpg'],
     },
     category: 'technology',
+    icons: {
+        icon: [
+            { url: '/favicon.png', type: 'image/png' },
+        ],
+        apple: '/apple-touch-icon.png',
+    },
 };
 
 const jsonLd = {
@@ -100,7 +106,7 @@ const jsonLd = {
             name: 'Uday Kiran Tippani',
             alternateName: ['Uday Kiran', 'Uday', 'Kiran Tippani'],
             url: SITE_URL,
-            image: `${SITE_URL}/images/og-banner.png`,
+            image: `${SITE_URL}/images/og-banner.jpg`,
             jobTitle: 'Software Developer',
             description:
                 'MCA graduate, Software Developer, AI & Automation Enthusiast, Uttama Vidyardhi Awardee, and creator of USolve web platforms.',

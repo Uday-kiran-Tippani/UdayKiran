@@ -167,8 +167,12 @@ const PortraitStage = styled.div`
   }
 
   @media (max-width: 640px) {
-    bottom: 108px;
-    height: clamp(270px, 46vh, 390px);
+    left: 0;
+    right: 0;
+    transform: none;
+    width: 100%;
+    bottom: 132px;
+    height: clamp(290px, 48vh, 410px);
   }
 `;
 
@@ -196,11 +200,32 @@ const ActionDock = styled.div`
   @media (max-width: 640px) {
     width: calc(100% - 1rem);
     max-width: 356px;
-    border-radius: 20px;
-    padding: 0.55rem 0.65rem;
-    gap: 0.45rem;
-    margin-bottom: 1.5rem;
+    border-radius: 22px;
+    padding: 0.62rem 0.72rem;
+    flex-direction: column;
+    gap: 0.52rem;
+    margin-bottom: 1.55rem;
   }
+`;
+
+const DockCtaRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+
+  @media (max-width: 640px) {
+    width: 100%;
+    gap: 0.5rem;
+  }
+`;
+
+const DockSocialRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
 `;
 
 const PrimaryBtn = styled.a`
@@ -321,8 +346,8 @@ export default function Hero() {
         facing="funnel"
         funnelAmount={0.96}
         particleCount={68}
-        hollowCenter={1.18}
-        spread={2.65}
+        hollowCenter={1.22}
+        spread={2.45}
         verticalSquash={0.72}
         spiralMotion={true}
         spiralTurns={1.15}
@@ -361,47 +386,51 @@ export default function Hero() {
 
       {/* Bottom Floating Glass Action Dock */}
       <ActionDock>
-        <LiquidMetalButton href="#projects" onClick={scrollTo('#projects')}>
-          View My Work <FiArrowUpRight size={17} />
-        </LiquidMetalButton>
-        <SecondaryBtn href="#contact" onClick={scrollTo('#contact')}>
-          Get In Touch
-        </SecondaryBtn>
+        <DockCtaRow>
+          <LiquidMetalButton href="#projects" onClick={scrollTo('#projects')}>
+            View My Work <FiArrowUpRight size={16} />
+          </LiquidMetalButton>
+          <SecondaryBtn href="#contact" onClick={scrollTo('#contact')}>
+            Get In Touch
+          </SecondaryBtn>
+        </DockCtaRow>
         <Divider />
-        <SocialIcon
-          href="https://github.com/Uday-kiran-Tippani"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="GitHub"
-          title="GitHub"
-        >
-          <FiGithub />
-        </SocialIcon>
-        <SocialIcon
-          href="https://www.linkedin.com/in/udaykirantippani"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="LinkedIn"
-          title="LinkedIn"
-        >
-          <FiLinkedin />
-        </SocialIcon>
-        <SocialIcon
-          href="https://www.usolve.in"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="USolve"
-          title="USolve"
-        >
-          <FiGlobe />
-        </SocialIcon>
-        <SocialIcon
-          href="mailto:udaykirantippani@gmail.com"
-          aria-label="Email"
-          title="udaykirantippani@gmail.com"
-        >
-          <FiMail />
-        </SocialIcon>
+        <DockSocialRow>
+          <SocialIcon
+            href="https://github.com/Uday-kiran-Tippani"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub"
+            title="GitHub"
+          >
+            <FiGithub />
+          </SocialIcon>
+          <SocialIcon
+            href="https://www.linkedin.com/in/udaykirantippani"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="LinkedIn"
+            title="LinkedIn"
+          >
+            <FiLinkedin />
+          </SocialIcon>
+          <SocialIcon
+            href="https://www.usolve.in"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="USolve"
+            title="USolve"
+          >
+            <FiGlobe />
+          </SocialIcon>
+          <SocialIcon
+            href="mailto:udaykirantippani@gmail.com"
+            aria-label="Email"
+            title="udaykirantippani@gmail.com"
+          >
+            <FiMail />
+          </SocialIcon>
+        </DockSocialRow>
       </ActionDock>
 
       <ScrollHint href="#about" onClick={scrollTo('#about')}>

@@ -1,8 +1,67 @@
 'use client';
 import { useRef, useEffect, useState } from 'react';
-import styled, { useTheme } from 'styled-components';
+import styled, { keyframes, useTheme } from 'styled-components';
 import * as THREE from 'three';
+import { FiX } from 'react-icons/fi';
+import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import useIsMobile from '@/lib/useIsMobile';
+
+const YT_VIDEO_ID = 'uhibuvIOEBQ';
+const YT_THUMB_URL = '/images/yt-monitor-thumb.jpg';
+
+const modalFade = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`;
+
+const modalScale = keyframes`
+  from { opacity: 0; transform: scale(0.94) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+`;
+
+const VideoOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(5, 8, 18, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+`;
+
+const VideoFrameWrap = styled.div`
+  position: relative;
+  width: min(860px, 100%);
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+`;
+
+const VideoCloseBtn = styled.button`
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 1210;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  cursor: pointer;
+`;
 
 const ScrollTrack = styled.section`
   position: relative;
@@ -113,14 +172,21 @@ const StageDock = styled.div`
   align-self: center;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.42rem 0.6rem;
+  gap: 0.4rem;
+  padding: 0.4rem 0.55rem;
   border-radius: 9999px;
+  max-width: calc(100vw - 24px);
   background: ${({ theme }) =>
-    theme.name === 'dark' ? 'rgba(10, 10, 26, 0.68)' : 'rgba(255, 255, 255, 0.85)'};
+    theme.name === 'dark' ? 'rgba(10, 10, 26, 0.72)' : 'rgba(255, 255, 255, 0.9)'};
   border: 1px solid ${({ theme }) => theme.colors.glassBorder};
   backdrop-filter: blur(14px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+
+  @media (max-width: 640px) {
+    margin-bottom: 5.2rem;
+    gap: 0.25rem;
+    padding: 0.34rem 0.42rem;
+  }
 `;
 
 const StagePill = styled.span`
@@ -182,15 +248,88 @@ const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) 
 const lerp = (a, b, t) => a + (b - a) * t;
 const lerpVec = (out, a, b, t) => out.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t));
 
+// Exact 8x8 linear solver computing CSS matrix3d that maps a (0,0)-(w,h) rectangle
+// onto ANY 4 projected 2D screen corners — glues DOM iframes natively onto 3D monitor glass!
+function solveHomography(src, dst) {
+  const A = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i];
+    const [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let maxRow = i;
+    for (let k = i + 1; k < n; k++) {
+      if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+    }
+    [A[i], A[maxRow]] = [A[maxRow], A[i]];
+    const pivot = A[i][i] || 1e-12;
+    for (let k = i + 1; k < n; k++) {
+      const f = A[k][i] / pivot;
+      for (let j = i; j <= n; j++) A[k][j] -= f * A[i][j];
+    }
+  }
+  const h = new Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = A[i][n];
+    for (let j = i + 1; j < n; j++) s -= A[i][j] * h[j];
+    h[i] = s / (A[i][i] || 1e-12);
+  }
+  // Column-major 4x4 CSS matrix3d
+  return `matrix3d(${h[0].toFixed(6)},${h[3].toFixed(6)},0,${h[6].toFixed(6)},${h[1].toFixed(6)},${h[4].toFixed(6)},0,${h[7].toFixed(6)},0,0,1,0,${h[2].toFixed(3)},${h[5].toFixed(3)},0,1)`;
+}
+
+const IFRAME_W = 640;
+const IFRAME_H = Math.round((IFRAME_W * 2.84) / 4.84); // 376px — exact monitor 4.84:2.84 aspect ratio
+
 export default function About() {
   const themeContext = useTheme();
   const isMobile = useIsMobile();
   const sectionRef = useRef(null);
   const mountRef = useRef(null);
+  const cssMountRef = useRef(null);
+  const iframeHostRef = useRef(null);
   const videoRef = useRef(null);
   const scrollProgressRef = useRef(0);
   const sceneElementsRef = useRef({});
   const [activeStage, setActiveStage] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [viewportMode, setViewportMode] = useState('desktop');
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
+
+  // Close mobile/tablet video popup on Escape
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalOpen]);
+
+  // Track breakpoint bucket so resizing Laptop <-> Tablet <-> Mobile remounts
+  // the cross-origin YouTube iframe cleanly (avoids Chrome OOPIF top-left shrink bug!)
+  useEffect(() => {
+    const syncMode = () => {
+      const w = window.innerWidth;
+      const next = w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop';
+      setViewportMode((prev) => (prev === next ? prev : next));
+    };
+    syncMode();
+    window.addEventListener('resize', syncMode, { passive: true });
+    return () => window.removeEventListener('resize', syncMode);
+  }, []);
+
+  // Snap iframe position immediately when playback starts or breakpoint changes
+  useEffect(() => {
+    if (isPlaying && iframeHostRef.current && sceneElementsRef.current?.updateIframeRect) {
+      sceneElementsRef.current.updateIframeRect(iframeHostRef.current);
+    }
+  }, [isPlaying, viewportMode]);
 
   // Track scroll progress cleanly inside this 360vh sticky section
   useEffect(() => {
@@ -232,7 +371,7 @@ export default function About() {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    const camera = new THREE.PerspectiveCamera(isMobile ? 44 : 36, width / height, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(isMobile ? 54 : 36, width / height, 0.1, 120);
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(initialBgColor, initialThemeName === 'dark' ? 0.022 : 0.01);
 
@@ -269,9 +408,9 @@ export default function About() {
     fillLight.position.set(-6, 6, -5);
     scene.add(fillLight);
 
-    // Monitor portrait texture
+    // Monitor original YouTube HD thumbnail texture (behind live CSS3D embed)
     const textureLoader = new THREE.TextureLoader();
-    const photoTexture = textureLoader.load('/images/uday-about-portrait.jpg');
+    const photoTexture = textureLoader.load(YT_THUMB_URL);
     photoTexture.colorSpace = THREE.SRGBColorSpace;
 
     // Laptop LIVE video texture
@@ -322,7 +461,68 @@ export default function About() {
     grid.position.y = -2.99;
     scene.add(grid);
 
-    sceneElementsRef.current = { scene, floorMaterial: floorMat, gridMaterial: grid.material, ambientLight, dirLight };
+    const srcQuad = [
+      [0, 0],
+      [IFRAME_W, 0],
+      [IFRAME_W, IFRAME_H],
+      [0, IFRAME_H],
+    ];
+
+    const updateIframeRect = (host) => {
+      if (!host) return;
+      const vw = container.clientWidth || window.innerWidth;
+      const vh = container.clientHeight || window.innerHeight;
+      const dst = monitorCorners.map((c) => {
+        tmpCorner.copy(c).project(camera);
+        return [(tmpCorner.x * 0.5 + 0.5) * vw, (-tmpCorner.y * 0.5 + 0.5) * vh];
+      });
+
+      const iframeEl = host.firstElementChild;
+      if (vw < 1024) {
+        // Mobile & Tablet: use PURE un-transformed pixel left/top/width/height so
+        // Chrome / Safari / DevTools responsive mode NEVER double-shrinks the YouTube iframe
+        // into the top-left corner of the monitor bezel!
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of dst) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+        const bw = Math.max(80, Math.round(maxX - minX));
+        const bh = Math.max(45, Math.round(maxY - minY));
+        host.style.transform = 'none';
+        host.style.left = `${Math.round(minX)}px`;
+        host.style.top = `${Math.round(minY)}px`;
+        host.style.width = `${bw}px`;
+        host.style.height = `${bh}px`;
+        if (iframeEl) {
+          iframeEl.style.width = '100%';
+          iframeEl.style.height = '100%';
+        }
+      } else {
+        // Desktop / Laptop: exact 4-corner 3D perspective matrix3d homography!
+        host.style.left = '0px';
+        host.style.top = '0px';
+        host.style.width = `${IFRAME_W}px`;
+        host.style.height = `${IFRAME_H}px`;
+        host.style.transformOrigin = '0 0';
+        host.style.transform = solveHomography(srcQuad, dst);
+        if (iframeEl) {
+          iframeEl.style.width = `${IFRAME_W}px`;
+          iframeEl.style.height = `${IFRAME_H}px`;
+        }
+      }
+    };
+
+    sceneElementsRef.current = {
+      scene,
+      floorMaterial: floorMat,
+      gridMaterial: grid.material,
+      ambientLight,
+      dirLight,
+      updateIframeRect,
+    };
 
     // Desk
     const desk = new THREE.Group();
@@ -375,6 +575,82 @@ export default function About() {
     monitor.position.set(0.1, 0, -1.5);
     scene.add(monitor);
 
+    // Inline 3D CSS3D YouTube screen mounted EXACTLY inside the monitor bezel (NO popup modal!)
+    const cssScene = new THREE.Scene();
+    const cssRenderer = new CSS3DRenderer();
+    cssRenderer.setSize(width, height);
+    cssRenderer.domElement.style.position = 'absolute';
+    cssRenderer.domElement.style.inset = '0';
+    cssRenderer.domElement.style.pointerEvents = 'none';
+    cssRenderer.domElement.style.zIndex = '2';
+
+    const screenDiv = document.createElement('div');
+    const SCREEN_PX_W = 840;
+    const SCREEN_PX_H = Math.round((SCREEN_PX_W * 2.84) / 4.84); // exact 4.84 x 2.84 monitor ratio
+    screenDiv.style.width = `${SCREEN_PX_W}px`;
+    screenDiv.style.height = `${SCREEN_PX_H}px`;
+    screenDiv.style.position = 'relative';
+    screenDiv.style.overflow = 'hidden';
+    screenDiv.style.background = `#000 url(${YT_THUMB_URL}) center/cover no-repeat`;
+    screenDiv.style.pointerEvents = 'auto';
+    screenDiv.style.cursor = 'pointer';
+
+    // Crisp click-to-play YouTube thumbnail overlay -> swaps instantly to looping YT iframe inside monitor!
+    const thumbBtn = document.createElement('button');
+    thumbBtn.type = 'button';
+    thumbBtn.setAttribute('aria-label', 'Play YouTube video inside monitor');
+    thumbBtn.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:rgba(0,0,0,0.08);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.22s ease;';
+    thumbBtn.innerHTML =
+      '<span style="width:118px;height:82px;border-radius:20px;background:rgba(255,0,0,0.92);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px rgba(0,0,0,0.55);transition:transform 0.2s ease;"><svg width="42" height="42" viewBox="0 0 24 24" fill="#ffffff"><path d="M8 5v14l11-7z"/></svg></span>';
+
+    const playSpan = thumbBtn.querySelector('span');
+    thumbBtn.addEventListener('mouseenter', () => {
+      thumbBtn.style.background = 'rgba(0,0,0,0.18)';
+      if (playSpan) playSpan.style.transform = 'scale(1.08)';
+    });
+    thumbBtn.addEventListener('mouseleave', () => {
+      thumbBtn.style.background = 'rgba(0,0,0,0.08)';
+      if (playSpan) playSpan.style.transform = 'scale(1)';
+    });
+
+    const mountIframe = () => {
+      if (window.innerWidth < 1024) {
+        // Mobile & Tablet: keep crisp thumbnail inside monitor and open clean popup player!
+        setModalOpen(true);
+      } else {
+        // Desktop / Laptop: keep inline 3D matrix3d YouTube player untouched!
+        setIsPlaying(true);
+        requestAnimationFrame(() => {
+          if (iframeHostRef.current && sceneElementsRef.current?.updateIframeRect) {
+            sceneElementsRef.current.updateIframeRect(iframeHostRef.current);
+          }
+        });
+      }
+    };
+    thumbBtn.addEventListener('click', mountIframe);
+    screenDiv.appendChild(thumbBtn);
+
+    const cssObj = new CSS3DObject(screenDiv);
+    const scaleX = 4.84 / SCREEN_PX_W;
+    const scaleY = 2.84 / SCREEN_PX_H;
+    cssObj.scale.set(scaleX, scaleY, 1);
+    cssObj.position.set(0.1, 2.05, -1.5 + 0.132);
+    cssScene.add(cssObj);
+
+    const cssMount = cssMountRef.current;
+    if (cssMount) cssMount.appendChild(cssRenderer.domElement);
+
+    // 4 exact world-space corners of the monitor screen plane for pixel-perfect iframe projection
+    // (avoids Chromium's cross-origin iframe matrix3d(0.0057) overflow bug!)
+    const monitorCorners = [
+      new THREE.Vector3(0.1 - 2.42, 2.05 + 1.42, -1.5 + 0.135), // top-left
+      new THREE.Vector3(0.1 + 2.42, 2.05 + 1.42, -1.5 + 0.135), // top-right
+      new THREE.Vector3(0.1 + 2.42, 2.05 - 1.42, -1.5 + 0.135), // bottom-right
+      new THREE.Vector3(0.1 - 2.42, 2.05 - 1.42, -1.5 + 0.135), // bottom-left
+    ];
+    const tmpCorner = new THREE.Vector3();
+
     // Coffee Mug
     const coffee = new THREE.Group();
     const cCup = createMesh(new THREE.CylinderGeometry(0.35, 0.28, 0.7, 16), mats.white);
@@ -421,16 +697,33 @@ export default function About() {
     scene.add(plant);
 
     // Exact camera waypoints (Overview -> Laptop close-up -> Monitor close-up -> Overview)
-    const wpOverviewPos = isMobile ? [10.5, 9.8, 18.0] : [9.5, 8.6, 14.5];
+    // Scale camera distance mathematically by viewport aspect ratio so narrow phones NEVER clip the desk!
+    const getAspectScale = () => {
+      const w = container.clientWidth || window.innerWidth;
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
+      const aspect = w / h;
+      return aspect < 1 ? Math.min(2.65, 1.14 / Math.max(aspect, 0.38)) : 1;
+    };
+
+    const wpOverviewBasePos = [9.5, 8.6, 14.5];
     const wpOverviewLook = [0, 1.15, 0];
 
-    // Straight in front of the rotated laptop screen so video fills view cleanly
     const wpLaptopLook = [-3.4, 0.98, 0.52];
-    const wpLaptopPos = isMobile ? [-1.1, 1.65, 5.2] : [-1.55, 1.45, 4.15];
+    const wpLaptopBasePos = [-1.55, 1.45, 4.15];
 
-    // Straight in front of the main monitor showing Uday's portrait
     const wpMonitorLook = [0.1, 2.05, -1.5];
-    const wpMonitorPos = isMobile ? [0.1, 2.2, 6.2] : [0.1, 2.18, 4.65];
+    const wpMonitorBasePos = [0.1, 2.18, 4.65];
+
+    const scaleFromLook = (base, look, mult) => [
+      look[0] + (base[0] - look[0]) * mult,
+      look[1] + (base[1] - look[1]) * mult,
+      look[2] + (base[2] - look[2]) * mult,
+    ];
+
+    let s = getAspectScale();
+    let wpOverviewPos = scaleFromLook(wpOverviewBasePos, wpOverviewLook, s);
+    let wpLaptopPos = scaleFromLook(wpLaptopBasePos, wpLaptopLook, s);
+    let wpMonitorPos = scaleFromLook(wpMonitorBasePos, wpMonitorLook, s);
 
     const currentPos = new THREE.Vector3(...wpOverviewPos);
     const currentLook = new THREE.Vector3(...wpOverviewLook);
@@ -502,6 +795,13 @@ export default function About() {
       trophy.position.y = Math.sin(t * 1.4) * 0.04;
 
       renderer.render(scene, camera);
+      cssRenderer.render(cssScene, camera);
+
+      // Project the 4 monitor corners to exact viewport pixels for the live YouTube iframe
+      const host = iframeHostRef.current;
+      if (host && isPlayingRef.current) {
+        updateIframeRect(host);
+      }
     };
 
     const onResize = () => {
@@ -510,6 +810,11 @@ export default function About() {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      cssRenderer.setSize(w, h);
+      s = getAspectScale();
+      wpOverviewPos = scaleFromLook(wpOverviewBasePos, wpOverviewLook, s);
+      wpLaptopPos = scaleFromLook(wpLaptopBasePos, wpLaptopLook, s);
+      wpMonitorPos = scaleFromLook(wpMonitorBasePos, wpMonitorLook, s);
     };
     window.addEventListener('resize', onResize);
 
@@ -531,11 +836,15 @@ export default function About() {
       io.disconnect();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
+      thumbBtn.removeEventListener('click', mountIframe);
       videoTexture?.dispose();
       photoTexture.dispose();
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
+      }
+      if (cssMount && cssMount.contains(cssRenderer.domElement)) {
+        cssMount.removeChild(cssRenderer.domElement);
       }
       sceneElementsRef.current = {};
     };
@@ -575,6 +884,51 @@ export default function About() {
 
       <StickyViewport>
         <CanvasContainer ref={mountRef} />
+        <div
+          ref={cssMountRef}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            zIndex: 2,
+            pointerEvents: 'none',
+            overflow: 'hidden',
+            display: isPlaying && viewportMode === 'desktop' ? 'none' : 'block',
+          }}
+        />
+        {isPlaying && viewportMode === 'desktop' && (
+          <div
+            ref={iframeHostRef}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              transformOrigin: '0 0',
+              zIndex: 4,
+              overflow: 'hidden',
+              background: '#000',
+              pointerEvents: 'auto',
+            }}
+          >
+            <iframe
+              key="desktop-inline"
+              src={`https://www.youtube.com/embed/${YT_VIDEO_ID}?autoplay=1&loop=1&playlist=${YT_VIDEO_ID}&rel=0&modestbranding=1&playsinline=1`}
+              title="Uday Kiran Tippani — YouTube Video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: '100%',
+                border: 0,
+                display: 'block',
+              }}
+            />
+          </div>
+        )}
         <UILayer>
           <HeaderBox>
             <Badge>{stage.badge}</Badge>
@@ -594,6 +948,31 @@ export default function About() {
           </StageDock>
         </UILayer>
       </StickyViewport>
+
+      {modalOpen && (
+        <VideoOverlay
+          role="dialog"
+          aria-modal="true"
+          aria-label="Uday Kiran Tippani Video"
+          onClick={() => setModalOpen(false)}
+        >
+          <VideoCloseBtn
+            type="button"
+            onClick={() => setModalOpen(false)}
+            aria-label="Close video player"
+          >
+            <FiX size={20} />
+          </VideoCloseBtn>
+          <VideoFrameWrap onClick={(e) => e.stopPropagation()}>
+            <iframe
+              src={`https://www.youtube.com/embed/${YT_VIDEO_ID}?autoplay=1&loop=1&playlist=${YT_VIDEO_ID}&rel=0&modestbranding=1&playsinline=1`}
+              title="Uday Kiran Tippani — YouTube Video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          </VideoFrameWrap>
+        </VideoOverlay>
+      )}
     </ScrollTrack>
   );
 }
