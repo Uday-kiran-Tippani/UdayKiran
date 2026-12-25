@@ -615,12 +615,18 @@ export default function About() {
     });
 
     const mountIframe = () => {
-      setIsPlaying(true);
-      requestAnimationFrame(() => {
-        if (iframeHostRef.current && sceneElementsRef.current?.updateIframeRect) {
-          sceneElementsRef.current.updateIframeRect(iframeHostRef.current);
-        }
-      });
+      if (window.innerWidth < 1024) {
+        // Mobile & Tablet: keep crisp thumbnail inside monitor and open clean popup player
+        setModalOpen(true);
+      } else {
+        // Desktop / Laptop: play inline inside the 3D monitor bezel
+        setIsPlaying(true);
+        requestAnimationFrame(() => {
+          if (iframeHostRef.current && sceneElementsRef.current?.updateIframeRect) {
+            sceneElementsRef.current.updateIframeRect(iframeHostRef.current);
+          }
+        });
+      }
     };
     thumbBtn.addEventListener('click', mountIframe);
     screenDiv.appendChild(thumbBtn);
@@ -888,10 +894,10 @@ export default function About() {
             zIndex: 2,
             pointerEvents: 'none',
             overflow: 'hidden',
-            display: isPlaying ? 'none' : 'block',
+            display: isPlaying && viewportMode === 'desktop' ? 'none' : 'block',
           }}
         />
-        {isPlaying && (
+        {isPlaying && viewportMode === 'desktop' && (
           <div
             ref={iframeHostRef}
             style={{
@@ -906,7 +912,7 @@ export default function About() {
             }}
           >
             <iframe
-              key={viewportMode}
+              key="desktop-inline"
               src={`https://www.youtube.com/embed/${YT_VIDEO_ID}?autoplay=1&loop=1&playlist=${YT_VIDEO_ID}&rel=0&modestbranding=1&playsinline=1`}
               title="Uday Kiran Tippani — YouTube Video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
